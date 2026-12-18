@@ -48,7 +48,6 @@ local THEMES={
 {name="Azul Claro",dark=Color3.fromRGB(30,62,100),blue=Color3.fromRGB(86,170,240),green=Color3.fromRGB(70,205,235),strip=Color3.fromRGB(60,125,190)},
 {name="Padrão",dark=Color3.fromRGB(25,28,36),blue=Color3.fromRGB(60,80,150),green=Color3.fromRGB(30,155,110),strip=Color3.fromRGB(45,60,110)},
 {name="Sangue",dark=Color3.fromRGB(24,9,11),blue=Color3.fromRGB(135,14,24),green=Color3.fromRGB(190,24,34),strip=Color3.fromRGB(78,8,14)},
-{name="Papel",dark=Color3.fromRGB(244,236,218),blue=Color3.fromRGB(214,198,165),green=Color3.fromRGB(195,205,176),strip=Color3.fromRGB(171,143,101),font=Enum.Font.Kalam,corner=3},
 {name="Vidro Fosco",dark=Color3.fromRGB(28,42,58),blue=Color3.fromRGB(67,151,190),green=Color3.fromRGB(70,190,190),strip=Color3.fromRGB(57,105,135),font=Enum.Font.GothamMedium,corner=14,glass=true},
 {name="WhatsApp",dark=Color3.fromRGB(24,42,36),blue=Color3.fromRGB(37,211,102),green=Color3.fromRGB(0,168,132),strip=Color3.fromRGB(7,94,84),font=Enum.Font.Roboto,corner=16},
 {name="Lavanda",dark=Color3.fromRGB(35,27,53),blue=Color3.fromRGB(143,105,212),green=Color3.fromRGB(180,130,235),strip=Color3.fromRGB(83,62,128),font=Enum.Font.GothamMedium,corner=12},
@@ -67,7 +66,7 @@ local DEFAULTS = {
 	-- filtro de cor (o hub cria o próprio efeito de correção de cor)
 	grade=1,
 	-- resolução, tema e outros extras
-	res=100,resAuto=false,theme=1,hubAlpha=.15,rot=0,teamColor=true,lowHp=true,slot1="",slot2="",slot3="",
+	res=100,resAuto=false,theme=1,themeVersion=2,hubAlpha=.15,rot=0,teamColor=true,lowHp=true,slot1="",slot2="",slot3="",
 	-- valores dos sliders de movimento e do shift lock
 	speedVal=70,speedMode=1,flyVal=90,jumpVal=100,gravVal=80,fovVal=95,
 	lockBtn=false,
@@ -695,6 +694,13 @@ end
 local function adopt(data)
 	if type(data)~="table" then return end
 	if data.antilag==true and data.profile==nil then data.profile=1 end
+	-- Migra uma única vez os índices antigos após remover o tema Papel.
+	local themeVersion=tonumber(data.themeVersion) or 1
+	if themeVersion<2 and type(data.theme)=="number" then
+		local oldTheme=math.floor(data.theme)
+		if oldTheme==4 then data.theme=1 elseif oldTheme>4 then data.theme=oldTheme-1 end
+	end
+	data.themeVersion=2
 	for k,d in pairs(DEFAULTS) do
 		local v=data[k]
 		if typeof(v)==typeof(d) and (type(v)~="number" or v==v) then config[k]=v end
@@ -1266,7 +1272,7 @@ local SV=(function()
 		local stype="Público"
 		if game.PrivateServerId~="" then stype=(game.PrivateServerOwnerId==0) and "Reservado" or "Privado" end
 		return string.format(
-			"Jogadores: %d/%d   •   Ping: %d ms\nUptime do server: %s   •   Sessão: %s\nRede: ↓ %.1f  ↑ %.1f KB/s   •   RAM: %d MB\nInstâncias: %d   •   Partes: %d\nLugar: %s (%s) v%s\nTipo: %s   •   Streaming: %s\nJobId: %s",
+			"Jogadores: %d/%d   •   Ping: %d ms\nUptime do server: %s   •   Sessão: %s\nRede: ↓ %.1f  ↑ %.1f KB/s   •   RAM: %d MB\nInstâncias: %d   •   Partes: %d\nJogo: %s (%s) v%s\nTipo: %s   •   Streaming: %s\nJobId: %s",
 			#Players:GetPlayers(),Players.MaxPlayers,math.floor(ping+.5),
 			fmtTime(Workspace.DistributedGameTime),fmtTime(os.clock()-startClock),
 			st("DataReceiveKbps"),st("DataSendKbps"),math.floor(ramMB()),
@@ -1276,6 +1282,7 @@ local SV=(function()
 			game.JobId~="" and game.JobId or "(studio)")
 	end
 	function H.copyJob() say(clip(game.JobId) and "✓ JobId copiado" or "✗ setclipboard indisponível") end
+	function H.copyGame() say(clip(game.Name) and "✓ Nome do jogo copiado" or "✗ setclipboard indisponível") end
 	function H.copyJoin()
 		local t=string.format('game:GetService("TeleportService"):TeleportToPlaceInstance(%s,"%s",game.Players.LocalPlayer)',tostring(game.PlaceId),game.JobId)
 		say(clip(t) and "✓ Script de join copiado" or "✗ setclipboard indisponível")
@@ -1493,7 +1500,7 @@ end)()
 local hubScale,settings,clampHub,updateStats
 local function buildUI()
 local inset=GuiService:GetGuiInset()
-local PAGE_H=300
+local PAGE_H=312
 local SETTINGS_H=36+PAGE_H+4
 
 local hub=Instance.new("Frame")
@@ -1698,9 +1705,6 @@ R.info.TextColor3=Color3.fromRGB(170,180,210); R.info.TextYAlignment=Enum.TextYA
 local X={save={},load={}}
 lbl(P5,"ESTILO DO HUB",8,0,200,12,nil,10)
 X.themeD,X.themeL,X.themeU=stepper(P5,14,"")
-X.themeL.Position=UDim2.fromOffset(46,14); X.themeL.Size=UDim2.fromOffset(86,26)
-X.themeU.Position=UDim2.fromOffset(138,14); X.themeU.Size=UDim2.fromOffset(34,26)
-X.paper=btn(P5,"PAPEL",178,14,114,26,10)
 lbl(P5,"SLOTS DE MIRA",8,46,284,12,nil,10)
 for i=1,3 do
 	X.save[i]=btn(P5,"SALVAR "..i,8+(i-1)*96,60,92,26,10)
@@ -1727,6 +1731,8 @@ local function mvToggle(parent,key,text,x,y,w)
 	connect(b.Activated,function() MV.toggle(key) end)
 	return b
 end
+mvToggle(P1,"shiftlock","SHIFT LOCK",8,282,140)
+V.lockTog=btn(P1,"BOTÃO NA TELA",152,282,140,26,10)
 local function mvSlider(parent,y,title,min,max,key,fmt)
 	local s={}
 	local label=lbl(parent,"",8,y,284,12,nil,10)
@@ -1795,8 +1801,9 @@ local function infoLabel(parent,x,y,w,h,size)
 end
 secLabel(P4s,"SERVIDOR",0)
 V.srv=infoLabel(P4s,8,14,284,104)
-V.copyJob=btn(P4s,"COPIAR JOBID",8,122,140,26,10)
-V.copyJoin=btn(P4s,"COPIAR JOIN",152,122,140,26,10)
+V.copyJob=btn(P4s,"COPIAR JOBID",8,122,92,26,9)
+V.copyJoin=btn(P4s,"COPIAR JOIN",104,122,92,26,9)
+V.copyGame=btn(P4s,"COPIAR JOGO",200,122,92,26,9)
 V.hop=btn(P4s,"SERVER HOP",8,152,140,26,10)
 V.small=btn(P4s,"MENOS CHEIO",152,152,140,26,10)
 V.rejoinSame=btn(P4s,"REJOIN",8,182,140,26,10)
@@ -1809,9 +1816,6 @@ mvToggle(P6,"speed","SPEED",8,14,92); mvToggle(P6,"fly","FLY",104,14,92); mvTogg
 mvSlider(P6,44,"SPEED (studs/s)",0,200,"speedVal")
 V.mode=btn(P6,"",8,82,284,26,10)
 mvSlider(P6,110,"VELOCIDADE DO FLY",0,200,"flyVal")
-secLabel(P6,"CÂMERA",152)
-mvToggle(P6,"shiftlock","SHIFT LOCK",8,166,140)
-V.lockTog=btn(P6,"BOTÃO NA TELA",152,166,140,26,10)
 secLabel(P6,"FÍSICA",200)
 mvToggle(P6,"jump","PULO",8,214,92); mvToggle(P6,"grav","GRAVIDADE",104,214,92); mvToggle(P6,"ijump","PULO INF.",200,214,92)
 mvSlider(P6,244,"FORÇA DO PULO",0,250,"jumpVal")
@@ -2070,7 +2074,6 @@ updateUI=function()
 
 	-- extras
 	X.themeL.Text=string.format("%d/%d %s",config.theme,#THEMES,THEMES[config.theme].name)
-	sub(X.paper,config.theme==4,"PAPEL")
 	for i=1,3 do
 		local has=config["slot"..i]~=""
 		X.load[i].Text=has and ("CARREGAR "..i) or ("VAZIO "..i)
@@ -2206,10 +2209,8 @@ local themeDefaults={fonts={},corners={},strokes={},textColors={},textSizes={},b
 applyTheme=function(i)
 i=math.clamp(math.floor(tonumber(i) or 1),1,#THEMES)
 local T=THEMES[i] or THEMES[1]
-	local paper=i==4
 	local o1,o2,o3,o4=DARK,BLUE,GREEN,STRIP
 	DARK,BLUE,GREEN,STRIP=T.dark,T.blue,T.green,T.strip
-	local ink=Color3.fromRGB(73,58,39)
 	for _,d in ipairs(hub:GetDescendants()) do
 		if d:IsA("GuiObject") then
 			local c=d.BackgroundColor3
@@ -2232,19 +2233,13 @@ local T=THEMES[i] or THEMES[1]
 				local baseSize=themeDefaults.textSizes[d]
 				d.TextSize=baseSize<=11 and baseSize+2 or (baseSize<=18 and baseSize+1 or math.floor(baseSize*1.1+.5))
 				if T.font then d.Font=T.font else d.Font=themeDefaults.fonts[d] end
-				if paper and d.TextColor3~=GOOD and d.TextColor3~=WARN and d.TextColor3~=BAD then
-					d.TextColor3=ink
-				else
 					d.TextColor3=themeDefaults.textColors[d]
-				end
 			elseif d:IsA("UICorner") then
 				if themeDefaults.corners[d]==nil then themeDefaults.corners[d]=d.CornerRadius end
 				d.CornerRadius=T.corner and UDim.new(0,T.corner) or themeDefaults.corners[d]
 			elseif d:IsA("UIStroke") then
 				if themeDefaults.strokes[d]==nil then themeDefaults.strokes[d]={Color=d.Color,Transparency=d.Transparency,Thickness=d.Thickness} end
-				if paper then
-					d.Color=ink; d.Transparency=.38; d.Thickness=1
-				elseif T.glass then
+				if T.glass then
 					d.Color=Color3.fromRGB(220,238,248); d.Transparency=.5; d.Thickness=1
 				else
 					local st=themeDefaults.strokes[d]
@@ -2287,13 +2282,8 @@ connect(R.apply.Activated,function() setRes(config.res) end)
 connect(R.auto.Activated,function() simple("resAuto") end)
 for pct,b in pairs(R.btns) do connect(b.Activated,function() setRes(pct) end) end
 
-local paperBaseTheme=1
-connect(X.themeD.Activated,function() config.theme=(config.theme-2)%#THEMES+1; if config.theme~=4 then paperBaseTheme=config.theme end; applyTheme(config.theme); updateUI(); persist() end)
-connect(X.themeU.Activated,function() config.theme=config.theme%#THEMES+1; if config.theme~=4 then paperBaseTheme=config.theme end; applyTheme(config.theme); updateUI(); persist() end)
-connect(X.paper.Activated,function()
-	if config.theme==4 then config.theme=paperBaseTheme else paperBaseTheme=config.theme; config.theme=4 end
-	applyTheme(config.theme); updateUI(); persist()
-end)
+connect(X.themeD.Activated,function() config.theme=(config.theme-2)%#THEMES+1; applyTheme(config.theme); updateUI(); persist() end)
+connect(X.themeU.Activated,function() config.theme=config.theme%#THEMES+1; applyTheme(config.theme); updateUI(); persist() end)
 for i=1,3 do
 	connect(X.save[i].Activated,function() saveSlot(i) end)
 	connect(X.load[i].Activated,function() loadSlot(i) end)
@@ -2341,6 +2331,7 @@ end)
 
 connect(V.copyJob.Activated,function() SV.copyJob() end)
 connect(V.copyJoin.Activated,function() SV.copyJoin() end)
+connect(V.copyGame.Activated,function() SV.copyGame() end)
 connect(V.hop.Activated,function() SV.hop("Asc",true) end)
 connect(V.small.Activated,function() SV.hop("Asc",false) end)
 connect(V.cleanRam.Activated,function() SV.cleanRam() end)
