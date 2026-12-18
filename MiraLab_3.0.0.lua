@@ -45,10 +45,13 @@ local VISOR=Color3.fromRGB(155,220,240)
 local AMBER=Color3.fromRGB(255,178,36)
 local STRIP=Color3.fromRGB(60,125,190)
 local THEMES={
-	{name="Azul Claro",dark=Color3.fromRGB(30,62,100),blue=Color3.fromRGB(86,170,240),green=Color3.fromRGB(70,205,235),strip=Color3.fromRGB(60,125,190)},
-	{name="Padrão",dark=Color3.fromRGB(25,28,36),blue=Color3.fromRGB(60,80,150),green=Color3.fromRGB(30,155,110),strip=Color3.fromRGB(45,60,110)},
-	{name="Sangue",dark=Color3.fromRGB(24,9,11),blue=Color3.fromRGB(135,14,24),green=Color3.fromRGB(190,24,34),strip=Color3.fromRGB(78,8,14)},
-	{name="Papel",dark=Color3.fromRGB(244,236,218),blue=Color3.fromRGB(214,198,165),green=Color3.fromRGB(195,205,176),strip=Color3.fromRGB(171,143,101)},
+{name="Azul Claro",dark=Color3.fromRGB(30,62,100),blue=Color3.fromRGB(86,170,240),green=Color3.fromRGB(70,205,235),strip=Color3.fromRGB(60,125,190)},
+{name="Padrão",dark=Color3.fromRGB(25,28,36),blue=Color3.fromRGB(60,80,150),green=Color3.fromRGB(30,155,110),strip=Color3.fromRGB(45,60,110)},
+{name="Sangue",dark=Color3.fromRGB(24,9,11),blue=Color3.fromRGB(135,14,24),green=Color3.fromRGB(190,24,34),strip=Color3.fromRGB(78,8,14)},
+{name="Papel",dark=Color3.fromRGB(244,236,218),blue=Color3.fromRGB(214,198,165),green=Color3.fromRGB(195,205,176),strip=Color3.fromRGB(171,143,101),font=Enum.Font.Kalam,corner=3},
+{name="Vidro Fosco",dark=Color3.fromRGB(28,42,58),blue=Color3.fromRGB(67,151,190),green=Color3.fromRGB(70,190,190),strip=Color3.fromRGB(57,105,135),font=Enum.Font.GothamMedium,corner=14,glass=true},
+{name="WhatsApp",dark=Color3.fromRGB(24,42,36),blue=Color3.fromRGB(37,211,102),green=Color3.fromRGB(0,168,132),strip=Color3.fromRGB(7,94,84),font=Enum.Font.Roboto,corner=16},
+{name="Lavanda",dark=Color3.fromRGB(35,27,53),blue=Color3.fromRGB(143,105,212),green=Color3.fromRGB(180,130,235),strip=Color3.fromRGB(83,62,128),font=Enum.Font.GothamMedium,corner=12},
 }
 
 local DEFAULTS = {
@@ -636,13 +639,12 @@ local function applyRes(pct)
 end
 
 local remoteSave,saveStatus,saveQueued,dirty=nil,"local",false,false
-
--- Arquivos na pasta workspace do executor: o próprio hub e a configuração salva
+-- A configuração JSON é salva na pasta workspace do executor.
 local CFG_FILE="CrosshairHub_Config.json"
-local HUB_FILE="MiraLab_3.0.0.lua"
+local HUB_RAW_URL="https://raw.githubusercontent.com/oqdjaboeubotoaqui-web/crosshair-hub-roblox/main/MiraLab_3.0.0.lua"
 local function saveCfgFile()
-	if not writefile then return false end
-	local t={}
+if not writefile then return false end
+local t={}
 	for k in pairs(DEFAULTS) do t[k]=config[k] end
 	t._v="3.0.0"
 	return (pcall(function() writefile(CFG_FILE,HttpService:JSONEncode(t)) end))
@@ -655,11 +657,12 @@ local function readCfgFile()
 	if ok2 and type(d)=="table" then return d end
 end
 local function queueHub()
-	local q=queue_on_teleport or (syn and syn.queue_on_teleport) or (fluxus and fluxus.queue_on_teleport)
-	if not q then return false,"queue_on_teleport indisponível neste executor" end
-	if isfile and not isfile(HUB_FILE) then return false,"salve o hub no workspace como "..HUB_FILE end
-	local ok=pcall(q,'task.wait(2) pcall(function() loadstring(readfile("'..HUB_FILE..'"))() end)')
-	return ok,ok and "ok" or "falha ao agendar"
+local q=queue_on_teleport or (syn and syn.queue_on_teleport) or (fluxus and fluxus.queue_on_teleport)
+if not q then return false,"queue_on_teleport indisponível neste executor" end
+local queued='task.wait(2); pcall(function() local src=game:HttpGet("'..HUB_RAW_URL..'"); local fn=loadstring(src); if fn then fn() end end)'
+local ok,result=pcall(q,queued)
+if not ok or result==false then return false,"falha ao agendar" end
+return true,"ok"
 end
 
 local function flush()
@@ -1447,19 +1450,30 @@ local SV=(function()
 	end
 
 	-- Funções gerais
-	local function setAutoHub(on)
-		if on then
-			local ok,msg=queueHub()
-			if not ok then
-				H.on.autohub=false; config.autoReconnect=false
-				say("✗ "..msg)
-				return
-			end
-			H.on.autohub=true; config.autoReconnect=true
-			saveCfgFile()
-			say("✓ O hub volta sozinho após teleport/rejoin")
-		else
-			H.on.autohub=false; config.autoReconnect=false
+local function setAutoHub(on)
+if on then
+if not writefile or not readfile then
+H.on.autohub=false; config.autoReconnect=false
+say("✗ Auto-hub precisa do suporte a arquivos JSON (readfile/writefile)")
+return
+end
+config.autoReconnect=true
+if not saveCfgFile() then
+config.autoReconnect=false
+say("✗ Não foi possível salvar o JSON do Auto-hub")
+return
+end
+local ok,msg=queueHub()
+if not ok then
+H.on.autohub=false; config.autoReconnect=false
+saveCfgFile()
+say("✗ "..msg)
+return
+end
+H.on.autohub=true
+say("✓ O hub volta sozinho após teleport/rejoin")
+else
+H.on.autohub=false; config.autoReconnect=false
 			saveCfgFile()
 			say("Auto-hub desligado")
 		end
@@ -2076,14 +2090,16 @@ updateUI=function()
 		tabShown=config.tab
 		tabScroll.CanvasPosition=Vector2.new(math.clamp((config.tab-1)*TAB_PITCH-120,0,math.max(0,#TAB_NAMES*TAB_PITCH-292)),0)
 	end
-	for _,sl in ipairs(V.sl) do sl.refresh() end
-	V.mode.Text="MODO DO SPEED: "..MODES[config.speedMode]
-	V.pl.Text=MV.playerLabel()
-	V.msg.Text=MV.msg.."\nTP TOQUE: toque no mapa (PC: Ctrl+clique)."
-	settings.BackgroundTransparency=config.hubAlpha
-	topBar.BackgroundTransparency=config.hubAlpha
-	updateLayout()
-end
+		for _,sl in ipairs(V.sl) do sl.refresh() end
+		V.mode.Text="MODO DO SPEED: "..MODES[config.speedMode]
+		V.pl.Text=MV.playerLabel()
+		V.msg.Text=MV.msg.."\nTP TOQUE: toque no mapa (PC: Ctrl+clique)."
+		local activeTheme=THEMES[config.theme] or THEMES[1]
+		local panelAlpha=activeTheme.glass and math.max(config.hubAlpha,.34) or config.hubAlpha
+		settings.BackgroundTransparency=panelAlpha
+		topBar.BackgroundTransparency=panelAlpha
+		updateLayout()
+	end
 
 local function changed() applyStyle(); updateUI(); persist() end
 local function setPanel(open)
@@ -2186,10 +2202,10 @@ connect(resetAllBtn.Activated,function()
 end)
 
 -- Resolução, temas e slots de mira
-local themeDefaults={fonts={},corners={},strokes={},textColors={}}
+local themeDefaults={fonts={},corners={},strokes={},textColors={},textSizes={},backgrounds={}}
 applyTheme=function(i)
-	i=math.clamp(math.floor(tonumber(i) or 1),1,#THEMES)
-	local T=THEMES[i] or THEMES[1]
+i=math.clamp(math.floor(tonumber(i) or 1),1,#THEMES)
+local T=THEMES[i] or THEMES[1]
 	local paper=i==4
 	local o1,o2,o3,o4=DARK,BLUE,GREEN,STRIP
 	DARK,BLUE,GREEN,STRIP=T.dark,T.blue,T.green,T.strip
@@ -2197,30 +2213,41 @@ applyTheme=function(i)
 	for _,d in ipairs(hub:GetDescendants()) do
 		if d:IsA("GuiObject") then
 			local c=d.BackgroundColor3
-			if c==o1 then d.BackgroundColor3=DARK
-			elseif c==o2 then d.BackgroundColor3=BLUE
-			elseif c==o3 then d.BackgroundColor3=GREEN
-			elseif c==o4 then d.BackgroundColor3=STRIP end
-		end
-		if d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox") then
-			if themeDefaults.fonts[d]==nil then themeDefaults.fonts[d]=d.Font end
-			if themeDefaults.textColors[d]==nil then themeDefaults.textColors[d]=d.TextColor3 end
-			if paper then
-				d.Font=Enum.Font.Kalam
-				if d.TextColor3~=GOOD and d.TextColor3~=WARN and d.TextColor3~=BAD then d.TextColor3=ink end
-			else
-				d.Font=themeDefaults.fonts[d]
-				d.TextColor3=themeDefaults.textColors[d]
+				if c==o1 then d.BackgroundColor3=DARK
+				elseif c==o2 then d.BackgroundColor3=BLUE
+				elseif c==o3 then d.BackgroundColor3=GREEN
+				elseif c==o4 then d.BackgroundColor3=STRIP end
+				if themeDefaults.backgrounds[d]==nil then themeDefaults.backgrounds[d]=d.BackgroundTransparency end
+				local baseTransparency=themeDefaults.backgrounds[d]
+				if T.glass and (d:IsA("Frame") or d:IsA("TextButton")) and baseTransparency<1 then
+					d.BackgroundTransparency=math.max(baseTransparency,.2)
+				else
+					d.BackgroundTransparency=baseTransparency
+				end
 			end
-		elseif d:IsA("UICorner") then
-			if themeDefaults.corners[d]==nil then themeDefaults.corners[d]=d.CornerRadius end
-			d.CornerRadius=paper and UDim.new(0,3) or themeDefaults.corners[d]
-		elseif d:IsA("UIStroke") then
-			if themeDefaults.strokes[d]==nil then themeDefaults.strokes[d]={Color=d.Color,Transparency=d.Transparency,Thickness=d.Thickness} end
-			if paper then
-				d.Color=ink; d.Transparency=.38; d.Thickness=1
-			else
-				local st=themeDefaults.strokes[d]
+			if d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox") then
+				if themeDefaults.fonts[d]==nil then themeDefaults.fonts[d]=d.Font end
+				if themeDefaults.textColors[d]==nil then themeDefaults.textColors[d]=d.TextColor3 end
+				if themeDefaults.textSizes[d]==nil then themeDefaults.textSizes[d]=d.TextSize end
+				local baseSize=themeDefaults.textSizes[d]
+				d.TextSize=baseSize<=11 and baseSize+2 or (baseSize<=18 and baseSize+1 or math.floor(baseSize*1.1+.5))
+				if T.font then d.Font=T.font else d.Font=themeDefaults.fonts[d] end
+				if paper and d.TextColor3~=GOOD and d.TextColor3~=WARN and d.TextColor3~=BAD then
+					d.TextColor3=ink
+				else
+					d.TextColor3=themeDefaults.textColors[d]
+				end
+			elseif d:IsA("UICorner") then
+				if themeDefaults.corners[d]==nil then themeDefaults.corners[d]=d.CornerRadius end
+				d.CornerRadius=T.corner and UDim.new(0,T.corner) or themeDefaults.corners[d]
+			elseif d:IsA("UIStroke") then
+				if themeDefaults.strokes[d]==nil then themeDefaults.strokes[d]={Color=d.Color,Transparency=d.Transparency,Thickness=d.Thickness} end
+				if paper then
+					d.Color=ink; d.Transparency=.38; d.Thickness=1
+				elseif T.glass then
+					d.Color=Color3.fromRGB(220,238,248); d.Transparency=.5; d.Thickness=1
+				else
+					local st=themeDefaults.strokes[d]
 				d.Color=st.Color; d.Transparency=st.Transparency; d.Thickness=st.Thickness
 			end
 		end
@@ -2382,7 +2409,7 @@ connect(RunService.RenderStepped,function(dt)
 	local base=cam and math.clamp(math.min(cam.ViewportSize.Y/720,cam.ViewportSize.X/420),.65,1) or 1
 	holderScale.Scale=base*config.size
 	holder.Rotation=config.rot
-	hubScale.Scale=base*config.hubScale
+	hubScale.Scale=base*config.hubScale*1.08
 
 	updateStats(dt); updateAim(dt)
 	if pulse>0 then pulse=math.max(0,pulse-dt*4) end
